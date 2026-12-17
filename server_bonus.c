@@ -1,22 +1,12 @@
 /* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   server_bonus.c                                     :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: jocorrea <jocorrea@student.42.fr>          +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2023/06/16 11:42:22 by jocorrea          #+#    #+#             */
-/*   Updated: 2023/06/16 11:44:00 by jocorrea         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
+
 
 #include "minitalk.h"
 
-pid_t	g_clientpid = -1;
+static pid_t	g_clientpid;
 
-void	rec(int n, int pid)
+static void	rec(int n, pid_t pid)
 {
-	int				shift;
 	static int		i = 7;
 	static char		c;
 
@@ -26,30 +16,25 @@ void	rec(int n, int pid)
 		c = 0;
 		g_clientpid = pid;
 	}
-	shift = 1 << (i);
 	if (n != 0)
-		c = (c | shift);
+		c = (c | (1 << i));
 	i--;
 	if (i == -1)
 	{
-		write (1, &c, 1);
 		if (c == 0)
-			kill(g_clientpid, SIGUSR1);
+			write(1, "\n", 1);
+		else
+			write(1, &c, 1);
 	}
+	if (pid > 0)
+		kill(pid, SIGUSR1);
 }
 
-void	server(void)
-{
-	int	pid;
-
-	pid = getpid();
-	ft_putnbr_fd(pid,1);
-	write(1, "\n", 1);
-}
-
-void	sig_handler(int sig, siginfo_t *info, void *ptr)
+static void	sig_handler(int sig, siginfo_t *info, void *ptr)
 {
 	(void)ptr;
+	if (!info || info->si_pid <= 0)
+		return ;
 	if (sig == SIGUSR1)
 		rec(1, info->si_pid);
 	else
@@ -60,13 +45,21 @@ int	main(void)
 {
 	struct sigaction	act;
 
-	act.sa_flags = 0;
+	g_clientpid = 0;
 	act.sa_sigaction = sig_handler;
-	sigaction(SIGUSR1, &act, 0);
-	sigaction(SIGUSR2, &act, 0);
-	server();
+	act.sa_flags = SA_SIGINFO;
+	sigemptyset(&act.sa_mask);
+	sigaddset(&act.sa_mask, SIGUSR1);
+	sigaddset(&act.sa_mask, SIGUSR2);
+	if (sigaction(SIGUSR1, &act, NULL) == -1
+		|| sigaction(SIGUSR2, &act, NULL) == -1)
+	{
+		ft_putstr_fd("Error setting up signals\n", 2);
+		return (1);
+	}
+	ft_putnbr_fd(getpid(), 1);
+	write(1, "\n", 1);
 	while (1)
 		pause();
 	return (0);
 }
-
